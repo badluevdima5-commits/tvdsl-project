@@ -1,4 +1,4 @@
-from regex_parser import RegexParser
+from funny.lexer.regex_parser import RegexParser
 
 class NFA:
     def __init__(self):

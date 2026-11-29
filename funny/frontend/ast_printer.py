@@ -1,6 +1,6 @@
 import json
 from typing import Any
-from ast_nodes import *
+from funny.frontend.ast_nodes import *
 
 
 class ASTPrinter:
@@ -133,32 +133,35 @@ class ASTPrinter:
             return '\n'.join(lines)
 
         elif isinstance(stmt, AssertStatement):
-            return self.indent() + f"assert {self.print_condition(stmt.condition)};"
+            return self.indent() + f"assert {self.print_predicate(stmt.condition)};"
 
         elif isinstance(stmt, AssumeStatement):
-            return self.indent() + f"assume {self.print_condition(stmt.condition)};"
+            return self.indent() + f"assume {self.print_predicate(stmt.condition)};"
 
         else:
             return self.indent() + f"<unknown statement: {type(stmt).__name__}>"
 
     def print_expr(self, expr: Expr) -> str:
         if isinstance(expr, IntLiteral):
-            return str(expr.value)
+            rendered = str(expr.value)
         elif isinstance(expr, BoolLiteral):
-            return "true" if expr.value else "false"
+            rendered = "true" if expr.value else "false"
         elif isinstance(expr, VarRef):
-            return expr.name
+            rendered = expr.name
         elif isinstance(expr, UnaryOp):
-            return f"({expr.op}{self.print_expr(expr.operand)})"
+            rendered = f"({expr.op}{self.print_expr(expr.operand)})"
         elif isinstance(expr, BinaryOp):
-            return f"({self.print_expr(expr.left)} {expr.op} {self.print_expr(expr.right)})"
+            rendered = f"({self.print_expr(expr.left)} {expr.op} {self.print_expr(expr.right)})"
         elif isinstance(expr, FunctionCall):
             args_str = ", ".join(self.print_expr(a) for a in expr.args)
-            return f"{expr.name}({args_str})"
+            rendered = f"{expr.name}({args_str})"
         elif isinstance(expr, ArrayAccess):
-            return f"{expr.array}[{self.print_expr(expr.index)}]"
+            rendered = f"{expr.array}[{self.print_expr(expr.index)}]"
         else:
             return f"<unknown expr: {type(expr).__name__}>"
+        if expr.inferred_type is not None:
+            rendered += f": {expr.inferred_type}"
+        return rendered
 
     def print_condition(self, cond: Condition) -> str:
         if isinstance(cond, BoolConst):

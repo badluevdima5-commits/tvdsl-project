@@ -1,45 +1,38 @@
-# Funny Language Parser (HW02)
+# Компилятор Funny (HW1–HW4)
 
-Синтаксический анализатор для языка Funny, интегрированный с лексером из HW01.
-
-## Описание
-
-Парсер реализован методом рекурсивного спуска (LL(1) подход) и строит абстрактное синтаксическое дерево (AST) для программ на языке Funny. Поддерживает все конструкции языка согласно спецификации: функции с пред- и постусловиями, формулы, циклы с инвариантами, операторы assert/assume, массивы, кванторы в предикатах.
+Проект разбирает исходный код Funny, проверяет имена и типы, строит трёхадресное представление и оптимизирует его.
 
 ## Структура проекта
 
-```
+```text
 lexer-project/
-├── lexer.py              # Лексер из HW01
-├── token_spec.py         # Спецификация токенов
-├── nfa_builder.py        # Построение НКА (HW01)
-├── dfa_builder.py        # Построение ДКА (HW01)
-├── minimization.py       # Минимизация ДКА (HW01)
-├── ast_nodes.py          # Классы узлов AST
-├── parser.py             # Рекурсивный спуск парсер
-├── ast_printer.py        # Вывод AST (текст и JSON)
-├── main.py               # Главный файл
-├── test_parser.py        # Тесты парсера
-├── examples/             # Примеры программ
-│   ├── gcd.funny
-│   ├── factorial.funny
-│   ├── array_max.funny
-│   ├── divmod.funny
-│   ├── binary_search.funny
-│   ├── error_*.funny     # Негативные примеры
-└── README.md
+├── main.py              # Точка входа компилятора
+├── funny/
+│   ├── cli.py           # Командная строка
+│   ├── lexer/           # Спецификация токенов, автоматы и лексер
+│   ├── frontend/        # Парсер, AST и семантическая проверка
+│   └── ir/              # IR, CFG, оптимизации и исполнитель
+├── tests/               # Тесты компилятора
+├── examples/            # Программы Funny и пример вывода IR
+├── docs/                # Грамматика Funny
+├── reports/             # Отчёты HW1–HW4
+└── artifacts/           # Таблица переходов ДКА
 ```
 
+## Отчёты
+
+в /reports
 ## Требования
 
-- Python 3.8+
-- pytest (для запуска тестов)
+- Python 3.10+
+- pytest
 
 ## Установка
 
 ```bash
-#Установка зависимостей для тестирования
-pip install pytest
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
 ```
 
 ## Использование
@@ -53,20 +46,35 @@ python3 main.py examples/gcd.funny
 python3 main.py examples/factorial.funny --json
 #Чтение из stdin
 echo "function test() returns x: int { x = 1; }" | python3 main.py --stdin
+#Только этапы HW1/HW2 без семантической проверки
+python3 main.py examples/factorial.funny --parse-only
+```
+
+Без `--parse-only` после разбора выполняется семантическая проверка; типизированное
+AST выводится в том же текстовом или JSON формате. При семантических ошибках все
+найденные сообщения с позициями печатаются в stderr, частично аннотированное AST
+остается в stdout, а процесс завершается с кодом 1.
+
+### Экспорт таблицы ДКА
+
+```bash
+python3 -m funny.lexer --output artifacts/dfa_table.json
 ```
 
 ### Запуск тестов
 
 ```bash
-#Запуск всех тестов
-pytest test_parser.py -v
-#Запуск конкретного теста
-pytest test_parser.py::test_simple_function -v
+python3 -m pytest -q
+python3 -m pytest -v tests/test_semantic.py
+
+#или это из корня:
+venv/bin/python -m pytest -q 
+venv/bin/python -m pytest -v tests/test_semantic.py
 ```
 
 ## Грамматика
 
-Парсер реализует следующую грамматику языка Funny (из спецификации `docs/funny.md`):
+Обзор грамматики Funny из `funny.ru.md` курса. Полная грамматика и правила выбора продукции приведены в [GRAMMAR.txt](docs/GRAMMAR.txt).
 
 ### Модуль
 ```
@@ -75,14 +83,15 @@ module = {function | formula}
 
 ### Функции
 ```
-function = "function" IDENT "(" [varDef {"," varDef}] ")"
+function = ["function"] IDENT "(" [varDef {"," varDef}] ")"
            ["requires" predicate]
            "returns" varDef {"," varDef}
            ["ensures" predicate]
-           ["uses" varDef {"," varDef}]
+           ["uses" localVarDef {"," localVarDef}]
            statement
 
 varDef = IDENT ":" type
+localVarDef = IDENT [":" type]
 type = "int" | "int[]"
 ```
 
@@ -97,12 +106,12 @@ statement = assignment
           | "if" "(" condition ")" statement ["else" statement]
           | "while" "(" condition ")" ["invariant" predicate] statement
           | "{" {statement} "}"
-          | "assert" condition ";"
-          | "assume" condition ";"
+          | "assert" predicate ";"
+          | "assume" predicate ";"
 
 assignment = IDENT "=" expr ";"
            | IDENT "[" expr "]" "=" expr ";"
-           | IDENT {"," IDENT} "=" functionCall ";"
+           | IDENT "," IDENT {"," IDENT} "=" functionCall ";"
 ```
 
 ### Выражения
@@ -115,7 +124,7 @@ unary = "-" unary | primary
 primary = INT | "true" | "false" | IDENT
         | functionCall | arrayAccess | "(" expr ")"
 
-functionCall = IDENT "(" [expr {"," expr}] ")"
+functionCall = (IDENT | "length") "(" [expr {"," expr}] ")"
 arrayAccess = IDENT "[" expr "]"
 ```
 
@@ -126,7 +135,7 @@ condition = implication
 implication = or ["->" implication]
 or = and {"or" and}
 and = not {"and" not}
-not = ["not"] condPrimary
+not = {"not"} condPrimary
 
 condPrimary = "true" | "false" | comparison | "(" condition ")"
 comparison = expr ("==" | "!=" | "<" | ">" | "<=" | ">=") expr
@@ -139,7 +148,7 @@ predicate = predImplication
 predImplication = predOr ["->" predImplication]
 predOr = predAnd {"or" predAnd}
 predAnd = predNot {"and" predNot}
-predNot = ["not"] predPrimary
+predNot = {"not"} predPrimary
 
 predPrimary = "true" | "false" | comparison
             | quantifier | formulaRef | "(" predicate ")"
@@ -163,7 +172,7 @@ formulaRef = IDENT "(" [expr {"," expr}] ")"
 
 ## AST структура
 
-AST представлен классами из `ast_nodes.py`:
+AST представлен классами из `funny/frontend/ast_nodes.py`:
 
 - **Module**: корень дерева, содержит списки функций и формул
 - **FunctionDef**: определение функции
@@ -175,15 +184,76 @@ AST представлен классами из `ast_nodes.py`:
 
 ## Обработка ошибок
 
-Парсер использует режим паники: при обнаружении синтаксической ошибки выдается сообщение с позицией (строка:столбец) и описанием проблемы. Примеры:
+Парсер восстанавливается после синтаксических ошибок на границах операторов и
+определений, затем выводит все найденные сообщения с позициями (строка:столбец).
+При ошибке разбор завершается с кодом 1. Примеры:
 
 ```
-Parse error: Expected SEMICOLON but got IDENT ('x') at 5:5
+Parse error: Expected SEMICOLON but got IDENT ('x') at 6:5
 Parse error: Unclosed block (expected '}') at 3:1
-Parse error: Expected returns but got LBRACE ('{') at 4:1
+Parse error: Expected RETURNS but got LBRACE ('{') at 4:1
 ```
 
 Позиции токенов берутся из лексера (HW01), который отслеживает строки и столбцы.
+
+## Семантический анализ и типы (HW3)
+
+`funny/frontend/semantic.py` анализирует разобранный AST и дописывает `inferred_type` каждому
+выражению, чей тип удалось определить. В JSON тип представлен объектом с
+`_type` (например, `{"_type": "IntType"}`). Тип вызова функции с несколькими
+результатами представлен как `TupleType` с `elements`. Текстовый AST также показывает типы
+после соответствующих выражений.
+
+Поддерживаются:
+
+- В объявлениях используются `int` и `int[]`. Логический тип `bool`
+  используется для булевых литералов и результатов сравнений.
+- Арифметика `+ - * /` и унарный `-` только над `int`; индексирование `int[]`
+  целым индексом; `length(int[]) -> int`.
+- Сравнения порядка только для `int`; `==`/`!=` для одинаковых скалярных
+  типов (`int` или `bool`); логические связки и условия с булевым результатом.
+- Сигнатуры функций и формул, вызовы с проверкой числа и типов аргументов,
+  множественные результаты в tuple assignment, формулы и кванторы.
+- Функции и формулы доступны до объявления: сигнатуры всего модуля собираются
+  до проверки тел. Имена переменных функции (параметры, результаты и `uses`)
+  принадлежат одной области в теле функции; параметры только для чтения, в том
+  числе параметры-массивы и цели кортежного присваивания. `requires` видит
+  только параметры, `ensures` — параметры и результаты, а тело и инварианты
+  цикла — параметры, результаты и `uses`. Квантор создаёт вложенную область.
+- Локальные переменные в `uses` могут иметь аннотацию `int` или `int[]`. Если
+  аннотации нет, тип выводится по первому корректному присваиванию в теле
+  функции, включая множественное присваивание из вызова функции. Противоречащие
+  последующие присваивания и невозможность вывести тип диагностируются.
+
+Проверка собирает несколько ошибок за проход и указывает строку/столбец узла.
+
+## Промежуточное представление и оптимизации (HW4)
+
+```bash
+python3 main.py examples/hw4_optimization.funny --ir
+python3 main.py examples/hw4_optimization.funny --ir --json
+python3 main.py examples/hw4_optimization.funny --ir --no-opt
+python3 main.py examples/hw4_optimization.funny --ir --no-simplify --no-dce
+```
+
+`--ir` выводит исходный и оптимизированный IR по каждой функции, рёбра CFG,
+множества живости, граф конфликтов временных, цвета и метрики. `--json`
+выбирает структурированный вывод. Ключи `--no-const-prop`, `--no-simplify`
+и `--no-dce` отключают отдельные проходы. `--no-opt` отключает все проходы.
+При ошибке разбора или типов CLI возвращает код 1 и выводит диагностику
+с позициями в stderr.
+
+Операнды IR — типизированные слоты `@имя`, временные `%tN` и скалярные
+константы. Каждый блок `bN` заканчивается явной инструкцией `jump`,
+`branch` или `return`. `branch` хранит адреса истинной и ложной ветвей
+в этом порядке. Сигнатуры сохраняют исходный порядок параметров и результатов.
+
+`funny.ir.core.lower(checked_ast)` возвращает `ModuleIR`. Для кодогенерации можно
+обходить `FunctionIR.blocks` и использовать поля инструкций `op`, `defs`,
+`args` и `callee`. `funny.ir.optimize.optimize(module, options)` возвращает новый IR.
+Таблица инструкций, правила исполнения и метрики приведены в [отчёте HW4](reports/HW4_REPORT.md).
+Вход и полный вывод доступны в [hw4_optimization.funny](examples/hw4_optimization.funny)
+и [hw4_optimization.ir.txt](examples/hw4_optimization.ir.txt).
 
 ## Примеры
 
@@ -228,46 +298,11 @@ returns index: int
 }
 ```
 
-## Тесты
+## Проверки по этапам
 
-Набор тестов в `test_parser.py` включает:
-
-### Позитивные тесты:
-- Простые функции
-- Функции с пред- и постусловиями
-- Функции с локальными переменными
-- Множественные возвращаемые значения
-- Tuple assignment
-- Работа с массивами
-- Условные операторы (if/else, вложенные)
-- Циклы с инвариантами
-- Блоки операторов
-- Арифметические выражения
-- Булевы условия
-- Операторы сравнения
-- Вызовы функций
-- Кванторы в предикатах
-- Определения формул
-- Assert/assume операторы
-- Правоассоциативность импликации
-
-### Негативные тесты:
-- Незакрытые блоки
-- Отсутствие точки с запятой
-- Отсутствие returns
-- Неверные типы
-- Неожиданные токены
-- Несоответствующие скобки
-- Пустой ввод (валиден - пустой модуль)
-- Неполные определения функций
-- Неверные операторы
-- Отсутствие операторов сравнения в условиях
-
-## Особенности реализации
-
-1. **Рекурсивный спуск**: Каждая продукция грамматики представлена методом класса Parser
-2. **Обработка приоритетов**: Операторы обрабатываются через цепочку методов (additive → multiplicative → unary → primary)
-3. **Правая ассоциативность**: Импликация `->` реализована через рекурсивный вызов
-4. **Lookahead**: Используется для различения formula ref и comparison в предикатах
-5. **Позиции**: Каждый узел AST содержит информацию о позиции в исходном коде
-6. **Ключевые слова**: Обрабатываются лексером, парсер получает уже распознанные токены
+| Этап | Проверки |
+| --- | --- |
+| HW1 | Токены, максимальная длина лексемы, позиции и лексическая диагностика |
+| HW2 | Структура AST, приоритеты, ассоциативность и восстановление после синтаксических ошибок |
+| HW3 | Сигнатуры, область видимости, вывод типов локальных и семантическая диагностика |
+| HW4 | Результаты выполнения до и после оптимизаций, CFG, живость, раскраска и JSON-вывод |

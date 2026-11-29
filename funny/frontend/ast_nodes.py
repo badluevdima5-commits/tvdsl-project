@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional, Any
 
 @dataclass
@@ -23,18 +23,36 @@ class IntArrayType(Type):
     def __str__(self):
         return "int[]"
 
+
+@dataclass
+class BoolType(Type):
+    def __str__(self):
+        return "bool"
+
+
+@dataclass
+class TupleType(Type):
+    elements: List[Type]
+
+    def __str__(self):
+        return "(" + ", ".join(str(item) for item in self.elements) + ")"
+
+
 @dataclass
 class VarDef:
     name: str
-    var_type: Type
+    var_type: Optional[Type]
     pos: Position
 
     def __str__(self):
+        if self.var_type is None:
+            return self.name
         return f"{self.name}: {self.var_type}"
 
 @dataclass
 class Expr:
     pos: Position
+    inferred_type: Optional[Type] = field(default=None, init=False)
 
 
 @dataclass
@@ -190,12 +208,12 @@ class BlockStatement(Statement):
 
 @dataclass
 class AssertStatement(Statement):
-    condition: Condition
+    condition: Predicate
 
 
 @dataclass
 class AssumeStatement(Statement):
-    condition: Condition
+    condition: Predicate
 
 @dataclass
 class FunctionDef:

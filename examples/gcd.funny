@@ -10,9 +10,9 @@ uses a: int, b: int, temp: int
     while (b != 0)
     invariant a > 0 and b >= 0
     {
-        temp = a / b;
+        temp = a - (a / b) * b;
         a = b;
-        b = a - temp * b;
+        b = temp;
     }
     result = a;
 }

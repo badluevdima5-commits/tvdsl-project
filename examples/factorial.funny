@@ -3,7 +3,7 @@ function factorial(n: int)
 requires n >= 0
 returns result: int
 ensures result >= 1
-uses i: int
+uses i
 {
     result = 1;
     i = 1;

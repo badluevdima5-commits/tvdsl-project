@@ -1,6 +1,6 @@
 import pytest
-from lexer import build_lexer
-from parser import parse, ParseError
+from funny.lexer.lexer import build_lexer
+from funny.frontend.parser import parse, ParseError
 
 @pytest.fixture(scope="module")
 def lexer():
@@ -103,7 +103,7 @@ def test_tuple_assignment(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import TupleAssignment, BlockStatement
+    from funny.frontend.ast_nodes import TupleAssignment, BlockStatement
     body = func.body
     if isinstance(body, BlockStatement):
         stmt = body.statements[0]
@@ -125,7 +125,7 @@ def test_array_operations(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import IntArrayType
+    from funny.frontend.ast_nodes import IntArrayType
     assert isinstance(func.params[0].var_type, IntArrayType)
 
 
@@ -142,7 +142,7 @@ def test_if_statement(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import IfStatement
+    from funny.frontend.ast_nodes import IfStatement
     if isinstance(func.body, IfStatement):
         assert func.body.else_stmt is not None
 
@@ -183,7 +183,7 @@ def test_while_loop(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import BlockStatement, WhileStatement
+    from funny.frontend.ast_nodes import BlockStatement, WhileStatement
     if isinstance(func.body, BlockStatement):
         while_stmt = None
         for stmt in func.body.statements:
@@ -208,7 +208,7 @@ def test_block_statement(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import BlockStatement
+    from funny.frontend.ast_nodes import BlockStatement
     assert isinstance(func.body, BlockStatement)
 
 
@@ -286,7 +286,7 @@ def test_quantifiers_in_predicates(lexer):
     """
     ast = parse_text(lexer, code)
     func = ast.functions[0]
-    from ast_nodes import Quantifier
+    from funny.frontend.ast_nodes import Quantifier
     assert func.requires is not None
     assert func.ensures is not None
 
@@ -318,7 +318,7 @@ def test_assert_assume_statements(lexer):
     }
     """
     ast = parse_text(lexer, code)
-    from ast_nodes import AssertStatement, AssumeStatement, BlockStatement
+    from funny.frontend.ast_nodes import AssertStatement, AssumeStatement, BlockStatement
     func = ast.functions[0]
     assert isinstance(func.body, BlockStatement)
     stmts = func.body.statements
@@ -438,5 +438,130 @@ def test_missing_comparison_operator(lexer):
     """
     with pytest.raises(ParseError):
         parse_text(lexer, code)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["(a + b) > c", "((a + b) > c)"],
+)
+def test_parenthesized_arithmetic_in_condition(lexer, expression):
+    ast = parse_text(
+        lexer,
+        f"""
+        function test(a: int, b: int, c: int)
+        returns result: int
+        {{
+            if ({expression}) result = 1;
+        }}
+        """,
+    )
+
+    assert len(ast.functions) == 1
+
+
+def test_parenthesized_arithmetic_in_predicate(lexer):
+    ast = parse_text(
+        lexer,
+        """
+        function test(a: int)
+        requires (a + 1) > 0
+        returns result: int
+        {
+            result = 0;
+        }
+        """,
+    )
+
+    assert ast.functions[0].requires is not None
+
+
+def test_function_call_can_be_left_side_of_predicate_comparison(lexer):
+    ast = parse_text(
+        lexer,
+        """
+        function value(a: int)
+        returns result: int
+        {
+            result = a;
+        }
+        function test(a: int)
+        requires value(a) > 0
+        returns result: int
+        {
+            result = 0;
+        }
+        """,
+    )
+
+    assert ast.functions[1].requires is not None
+
+
+@pytest.mark.parametrize("statement", ["assert", "assume"])
+def test_assert_assume_accept_predicates(lexer, statement):
+    ast = parse_text(
+        lexer,
+        f"""
+        positive(x: int) => x > 0
+        function test(x: int)
+        returns result: int
+        {{
+            {statement} forall(i: int | i >= 0);
+            {statement} positive(x);
+            result = 0;
+        }}
+        """,
+    )
+
+    assert len(ast.formulas) == 1
+
+
+def test_parser_recovers_and_reports_multiple_statement_errors(lexer):
+    with pytest.raises(ParseError) as error:
+        parse_text(
+            lexer,
+            """
+            function broken()
+            returns result: int
+            {
+                result = ;
+                result = ;
+                result = ;
+            }
+            """,
+        )
+
+    assert len(error.value.errors) == 3
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_unprefixed_function_and_formula(lexer):
+    from funny.frontend.ast_nodes import Comparison, FormulaRef, PredicateComparison
+
+    module = parse_text(
+        lexer,
+        """
+        valid(x: int) => true == false
+        f(x: int) requires valid(x) returns r: int {
+            if (true == false) r = 0; else r = x;
+        }
+        """,
+    )
+    assert isinstance(module.formulas[0].body, PredicateComparison)
+    assert isinstance(module.functions[0].requires, FormulaRef)
+    assert isinstance(module.functions[0].body.statements[0].condition, Comparison)
+
+
+def test_missing_block_end_recovers_at_next_declaration(lexer):
+    with pytest.raises(ParseError) as caught:
+        parse_text(
+            lexer,
+            """
+            first() returns r: int { r = 1;
+            second() returns r: int { r = 2 + ; }
+            """,
+        )
+    errors = caught.value.errors
+    assert len(errors) == 2
+    assert "Unclosed block" in errors[0].message
+    assert "Unexpected token in expression" in errors[1].message

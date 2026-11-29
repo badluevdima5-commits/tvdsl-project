@@ -1,0 +1,108 @@
+function compute(@n: int) returns (@r: int)
+  locals @seed: int, @dead: int, @i: int
+b0:
+  %t0: int = +(2, 3)
+  %t1: int = *(%t0, 4)
+  @seed: int = mov(%t1)
+  %t2: int = +(@n, 0)
+  %t3: int = *(%t2, 0)
+  @dead: int = mov(%t3)
+  @i: int = mov(0)
+  %t4: bool = >(@n, 0)
+  branch %t4, b1, b3
+b1:
+  %t5: int = +(@seed, 0)
+  @r: int = mov(%t5)
+  jump b2
+b3:
+  %t6: int = -(@seed, 1)
+  @r: int = mov(%t6)
+  jump b2
+b2:
+  jump b4
+b4:
+  %t7: bool = <(@i, @n)
+  branch %t7, b5, b6
+b5:
+  %t8: int = +(@r, 1)
+  %t9: int = *(@i, 2)
+  %t10: int = +(%t8, %t9)
+  @r: int = mov(%t10)
+  %t11: int = +(@i, 1)
+  @i: int = mov(%t11)
+  jump b4
+b6:
+  return @r
+CFG
+  b0 -> b1, b3 | IN {@n} OUT {@i, @n, @seed}
+  b1 -> b2 | IN {@i, @n, @seed} OUT {@i, @n, @r}
+  b3 -> b2 | IN {@i, @n, @seed} OUT {@i, @n, @r}
+  b2 -> b4 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b4 -> b5, b6 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b5 -> b4 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b6 -> ∅ | IN {@r} OUT {}
+Interference graph and colors
+  %t0 -> ∅ | color 0
+  %t1 -> ∅ | color 0
+  %t10 -> ∅ | color 0
+  %t11 -> ∅ | color 0
+  %t2 -> ∅ | color 0
+  %t3 -> ∅ | color 0
+  %t4 -> ∅ | color 0
+  %t5 -> ∅ | color 0
+  %t6 -> ∅ | color 0
+  %t7 -> ∅ | color 0
+  %t8 -> %t9 | color 0
+  %t9 -> %t8 | color 1
+Metrics: instructions=26, temporaries=12, colors=2
+
+=== IR after optimization ===
+
+function compute(@n: int) returns (@r: int)
+  locals @seed: int, @dead: int, @i: int
+b0:
+  @seed: int = mov(20)
+  @i: int = mov(0)
+  %t4: bool = >(@n, 0)
+  branch %t4, b1, b3
+b1:
+  %t5: int = mov(@seed)
+  @r: int = mov(%t5)
+  jump b2
+b3:
+  %t6: int = -(@seed, 1)
+  @r: int = mov(%t6)
+  jump b2
+b2:
+  jump b4
+b4:
+  %t7: bool = <(@i, @n)
+  branch %t7, b5, b6
+b5:
+  %t8: int = +(@r, 1)
+  %t9: int = *(@i, 2)
+  %t10: int = +(%t8, %t9)
+  @r: int = mov(%t10)
+  %t11: int = +(@i, 1)
+  @i: int = mov(%t11)
+  jump b4
+b6:
+  return @r
+CFG
+  b0 -> b1, b3 | IN {@n} OUT {@i, @n, @seed}
+  b1 -> b2 | IN {@i, @n, @seed} OUT {@i, @n, @r}
+  b3 -> b2 | IN {@i, @n, @seed} OUT {@i, @n, @r}
+  b2 -> b4 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b4 -> b5, b6 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b5 -> b4 | IN {@i, @n, @r} OUT {@i, @n, @r}
+  b6 -> ∅ | IN {@r} OUT {}
+Interference graph and colors
+  %t10 -> ∅ | color 0
+  %t11 -> ∅ | color 0
+  %t4 -> ∅ | color 0
+  %t5 -> ∅ | color 0
+  %t6 -> ∅ | color 0
+  %t7 -> ∅ | color 0
+  %t8 -> %t9 | color 0
+  %t9 -> %t8 | color 1
+Metrics: instructions=21, temporaries=8, colors=2

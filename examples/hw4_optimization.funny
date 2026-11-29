@@ -1,0 +1,14 @@
+compute(n: int) returns r: int uses seed, dead, i {
+    seed = (2 + 3) * 4;
+    dead = (n + 0) * 0;
+    i = 0;
+    if (n > 0)
+        r = seed + 0;
+    else
+        r = seed - 1;
+
+    while (i < n) {
+        r = (r + 1) + (i * 2);
+        i = i + 1;
+    }
+}

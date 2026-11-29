@@ -1,5 +1,5 @@
 import unittest
-from lexer import build_lexer
+from funny.lexer.lexer import build_lexer
 
 
 class TestLexer(unittest.TestCase):
@@ -245,6 +245,10 @@ class TestLexer(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             self.tokenize("x + ы")
+
+    def test_unicode_comment_preserves_token_position(self):
+        token, = self.lexer.tokenize("// комментарий: →\nvalue")
+        self.assertEqual((token["value"], token["line"], token["column"]), ("value", 2, 1))
 
     def test_division_vs_comment(self):
         input_str = "x / y"

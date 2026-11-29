@@ -1,8 +1,10 @@
+import argparse
 import json
-from token_spec import TOKEN_SPEC, SKIP_TOKENS
-from nfa_builder import build_combined_nfa
-from dfa_builder import subset_construction, complete_dfa_alphabet
-from minimization import hopcroft_minimization
+from pathlib import Path
+from funny.lexer.token_spec import TOKEN_SPEC, SKIP_TOKENS
+from funny.lexer.nfa_builder import build_combined_nfa
+from funny.lexer.dfa_builder import subset_construction, complete_dfa_alphabet
+from funny.lexer.minimization import hopcroft_minimization
 
 
 class Lexer:
@@ -39,6 +41,8 @@ class Lexer:
                                                
                 if (state, char) in self.dfa.transitions:
                     state = self.dfa.transitions[(state, char)]
+                    if state == self.dfa.trap_state:
+                        break
                     current_pos += 1
 
                                                          
@@ -71,6 +75,10 @@ class Lexer:
 
                                  
             if last_accept_pos is not None:
+                if last_accept_token == 'COMMENT':
+                    # The finite DFA alphabet may end before a Unicode comment ends.
+                    while last_accept_pos < len(input_string) and input_string[last_accept_pos] not in '\r\n':
+                        last_accept_pos += 1
                 lexeme = input_string[pos:last_accept_pos]
 
                                                     
@@ -101,18 +109,18 @@ class Lexer:
         return tokens
 
 
-def build_lexer():
+def build_lexer(*, verbose=True):
     nfa = build_combined_nfa(TOKEN_SPEC)
-    print(f"  NFA has {len(nfa.states)} states")
 
     dfa, alphabet = subset_construction(nfa, TOKEN_SPEC)
-    print(f"  DFA has {len(dfa.states)} states")
-
+    dfa_states = len(dfa.states)
     dfa = complete_dfa_alphabet(dfa, alphabet)
-    print(f"  DFA with trap has {len(dfa.states)} states")
-
     minimized_dfa = hopcroft_minimization(dfa)
-    print(f"  Minimized DFA has {len(minimized_dfa.states)} states")
+    if verbose:
+        print(f"  NFA has {len(nfa.states)} states")
+        print(f"  DFA has {dfa_states} states")
+        print(f"  DFA with trap has {len(dfa.states)} states")
+        print(f"  Minimized DFA has {len(minimized_dfa.states)} states")
 
     return Lexer(minimized_dfa, SKIP_TOKENS), len(dfa.states), len(minimized_dfa.states)
 
@@ -138,6 +146,9 @@ def serialize_dfa(dfa, filename):
 
 
 def main():
+    cli = argparse.ArgumentParser(description="Build and export the Funny lexer DFA")
+    cli.add_argument("--output", type=Path, default=Path("artifacts/dfa_table.json"))
+    args = cli.parse_args()
     lexer, dfa_size, minimized_size = build_lexer()
 
     print("LEXER BUILD SUMMARY")
@@ -149,7 +160,7 @@ def main():
     print(f"Skip tokens: {SKIP_TOKENS}")
 
                                  
-    serialize_dfa(lexer.dfa, 'dfa_table.json')
+    serialize_dfa(lexer.dfa, args.output)
 
                                 
     test_input = "function add(x: int, y: int) returns sum: int { sum = x + y; }"
