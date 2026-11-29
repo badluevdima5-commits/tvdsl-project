@@ -1,6 +1,8 @@
 import pytest
 from funny.lexer.lexer import build_lexer
-from funny.frontend.parser import parse, ParseError
+from funny.frontend.ast_nodes import BinaryOp, Comparison, FunctionCall, PredicateComparison
+from funny.frontend.parser import parse, ParseError, Parser
+from funny.frontend.semantic import analyze
 
 @pytest.fixture(scope="module")
 def lexer():
@@ -456,7 +458,11 @@ def test_parenthesized_arithmetic_in_condition(lexer, expression):
         """,
     )
 
-    assert len(ast.functions) == 1
+    condition = ast.functions[0].body.statements[0].condition
+    assert isinstance(condition, Comparison)
+    assert condition.op == ">"
+    assert isinstance(condition.left, BinaryOp)
+    assert condition.left.op == "+"
 
 
 def test_parenthesized_arithmetic_in_predicate(lexer):
@@ -472,28 +478,28 @@ def test_parenthesized_arithmetic_in_predicate(lexer):
         """,
     )
 
-    assert ast.functions[0].requires is not None
+    requires = ast.functions[0].requires
+    assert isinstance(requires, PredicateComparison)
+    assert requires.op == ">"
+    assert isinstance(requires.left, BinaryOp)
+    assert requires.left.op == "+"
 
 
 def test_function_call_can_be_left_side_of_predicate_comparison(lexer):
     ast = parse_text(
         lexer,
         """
-        function value(a: int)
-        returns result: int
-        {
-            result = a;
-        }
-        function test(a: int)
-        requires value(a) > 0
-        returns result: int
-        {
-            result = 0;
-        }
+        function f(x:int) requires g(x)>0 returns r:int { r=x; }
         """,
     )
 
-    assert ast.functions[1].requires is not None
+    requires = ast.functions[0].requires
+    assert isinstance(requires, PredicateComparison)
+    assert requires.op == ">"
+    assert isinstance(requires.left, FunctionCall)
+    assert requires.left.name == "g"
+    diagnostic, = analyze(ast)
+    assert "Unknown function 'g'" in diagnostic.message
 
 
 @pytest.mark.parametrize("statement", ["assert", "assume"])
@@ -531,6 +537,49 @@ def test_parser_recovers_and_reports_multiple_statement_errors(lexer):
         )
 
     assert len(error.value.errors) == 3
+
+
+def test_parser_recovers_to_next_statement_and_function(lexer, monkeypatch):
+    parsed_functions = []
+    parse_function_body = Parser.parse_function_body
+
+    def record_function(parser, *args):
+        function = parse_function_body(parser, *args)
+        parsed_functions.append(function)
+        return function
+
+    monkeypatch.setattr(Parser, "parse_function_body", record_function)
+    with pytest.raises(ParseError) as caught:
+        parse_text(
+            lexer,
+            "function f() returns r:int { r=; r=2; }\n"
+            "function good() returns r:int { r=3; }",
+        )
+    assert len(caught.value.errors) == 1
+    assert [function.name for function in parsed_functions] == ["f", "good"]
+    assert [function.body.statements[0].value.value for function in parsed_functions] == [2, 3]
+
+
+@pytest.mark.parametrize(
+    ("suffix", "position"),
+    [("", "1:21"), ("   ", "1:24"), (" // comment", "1:32"), ("\r\n  ", "2:3"), ("\r", "2:1")],
+)
+def test_eof_position_includes_trailing_trivia(lexer, suffix, position):
+    with pytest.raises(ParseError) as caught:
+        parse_text(lexer, "function f() returns" + suffix)
+    diagnostic, = caught.value.errors
+    assert "got EOF" in diagnostic.message
+    assert str(diagnostic.pos) == position
+
+
+def test_unclosed_block_reports_end_of_source(lexer):
+    with pytest.raises(ParseError) as caught:
+        parse_text(lexer, "function f() returns r:int { r=1;\n")
+    diagnostic, = caught.value.errors
+    assert "Unclosed block" in diagnostic.message
+    assert str(diagnostic.pos) == "2:1"
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 

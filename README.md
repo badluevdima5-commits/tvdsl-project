@@ -190,8 +190,8 @@ AST представлен классами из `funny/frontend/ast_nodes.py`:
 
 ```
 Parse error: Expected SEMICOLON but got IDENT ('x') at 6:5
-Parse error: Unclosed block (expected '}') at 3:1
-Parse error: Expected RETURNS but got LBRACE ('{') at 4:1
+Parse error: Unclosed block (expected '}'), opened at 7:5 at 9:1
+Parse error: Expected RETURNS but got LBRACE ('{') at 3:1
 ```
 
 Позиции токенов берутся из лексера (HW01), который отслеживает строки и столбцы.

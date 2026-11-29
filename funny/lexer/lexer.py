@@ -7,6 +7,12 @@ from funny.lexer.dfa_builder import subset_construction, complete_dfa_alphabet
 from funny.lexer.minimization import hopcroft_minimization
 
 
+class TokenStream(list[dict]):
+    """Tokens with the position just after the full source."""
+
+    eof_position: tuple[int, int] = (1, 1)
+
+
 class Lexer:
     def __init__(self, dfa, skip_tokens):
         self.dfa = dfa
@@ -22,8 +28,8 @@ class Lexer:
     def _is_keyword(self, token_type):
         return token_type in self.keywords
 
-    def tokenize(self, input_string):
-        tokens = []
+    def tokenize(self, input_string) -> TokenStream:
+        tokens = TokenStream()
         pos = 0
         line = 1
         column = 1
@@ -91,8 +97,10 @@ class Lexer:
                     })
 
                                  
-                for char in lexeme:
-                    if char == '\n':
+                for offset, char in enumerate(lexeme, start=pos):
+                    if char == '\n' and offset > 0 and input_string[offset - 1] == '\r':
+                        continue
+                    if char in '\r\n':
                         line += 1
                         column = 1
                     else:
@@ -106,6 +114,7 @@ class Lexer:
                     f"Unexpected character '{char}' at line {line}, column {column}"
                 )
 
+        tokens.eof_position = (line, column)
         return tokens
 
 

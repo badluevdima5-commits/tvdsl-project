@@ -250,6 +250,15 @@ class TestLexer(unittest.TestCase):
         token, = self.lexer.tokenize("// комментарий: →\nvalue")
         self.assertEqual((token["value"], token["line"], token["column"]), ("value", 2, 1))
 
+    def test_line_endings_preserve_token_and_error_positions(self):
+        tokens = self.lexer.tokenize("a\rb\r\nc\n  d")
+        self.assertEqual(
+            [(token["value"], token["line"], token["column"]) for token in tokens],
+            [("a", 1, 1), ("b", 2, 1), ("c", 3, 1), ("d", 4, 3)],
+        )
+        with self.assertRaisesRegex(ValueError, "line 2, column 1"):
+            self.lexer.tokenize("a\r$")
+
     def test_division_vs_comment(self):
         input_str = "x / y"
         tokens = self.tokenize(input_str)

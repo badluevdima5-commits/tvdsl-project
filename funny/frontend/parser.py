@@ -63,9 +63,12 @@ class Parser:
         tok = self.current_token()
         if tok:
             return Position(tok['line'], tok['column'])
+        eof_position = getattr(self.tokens, 'eof_position', None)
+        if eof_position is not None:
+            return Position(*eof_position)
         if self.tokens:
             last = self.tokens[-1]
-            return Position(last['line'], last['column'])
+            return Position(last['line'], last['column'] + len(last['value']))
         return Position(1, 1)
 
     def consume(self, expected_type: str) -> dict:
@@ -287,7 +290,11 @@ class Parser:
         self.consume('LBRACE')
         statements = []
         while not self.match('RBRACE'):
-            if not self.current_token() or self._at_declaration():
+            if not self.current_token():
+                raise ParseError(
+                    f"Unclosed block (expected '}}'), opened at {pos}", self.current_pos()
+                )
+            if self._at_declaration():
                 raise ParseError("Unclosed block (expected '}')", pos)
             start = self.pos
             try:
