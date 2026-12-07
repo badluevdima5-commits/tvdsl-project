@@ -12,6 +12,15 @@ def _checked_index(array: tuple[int, ...], index: int) -> int:
     return index
 
 
+def _set_element(array: tuple[int, ...], index: int, value: int) -> tuple[int, ...]:
+    if index < 0:
+        raise IndexError(f"Array index {index} out of bounds for length {len(array)}")
+    if index >= len(array):
+        gap = index - len(array)
+        return array + (0,) * gap + (value,)
+    return array[:index] + (value,) + array[index + 1:]
+
+
 def execute(module: ModuleIR, name: str, *args, max_blocks: int = 100_000) -> tuple:
     """Execute a function and return its results in declaration order."""
     functions = {function.name: function for function in module.functions}
@@ -25,6 +34,10 @@ def execute(module: ModuleIR, name: str, *args, max_blocks: int = 100_000) -> tu
         nonlocal remaining
         function = functions[function_name]
         frame = dict(zip(function.params, arguments, strict=True))
+        frame.update(
+            (slot, ()) for slot in (*function.results, *function.locals)
+            if slot.type == "int[]"
+        )
 
         def read(operand):
             if isinstance(operand, Constant):
@@ -54,9 +67,7 @@ def execute(module: ModuleIR, name: str, *args, max_blocks: int = 100_000) -> tu
                     array, index = values
                     outputs = (array[_checked_index(array, index)],)
                 elif op == "set":
-                    array, index, value = values
-                    index = _checked_index(array, index)
-                    outputs = (array[:index] + (value,) + array[index + 1:],)
+                    outputs = (_set_element(*values),)
                 elif op in ARITHMETIC or op in COMPARISONS:
                     outputs = (evaluate_scalar(op, values),)
                 else:

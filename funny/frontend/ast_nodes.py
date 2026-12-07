@@ -176,12 +176,6 @@ class Assignment(Statement):
 
 @dataclass
 class ArrayUpdate(Statement):
-    """Functional update: a[i] = v means a = set(a, i, v).
-
-    The operation creates a new array with element i replaced by v and
-    rebinds a to it. Other references still see the original array.
-    """
-
     array_name: str
     index: Expr
     value: Expr

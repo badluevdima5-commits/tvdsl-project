@@ -72,6 +72,38 @@ def test_calls_recursion_and_functional_array_updates(lexer):
         assert argument == [3, 5]
 
 
+def test_array_results_and_locals_start_empty(lexer):
+    before = compile_ir(lexer, """
+        empty() returns r: int[] {}
+        foo() returns r: int[] r[1] = 42;
+        make() returns r: int[], initialLength: int uses local: int[], inferred {
+            initialLength = length(local);
+            inferred[0] = 7;
+            r = inferred;
+        }
+    """)
+    for ir in (before, optimize(before)):
+        assert execute(ir, "empty") == ((),)
+        assert execute(ir, "foo") == ((0, 42),)
+        assert execute(ir, "make") == ((7,), 0)
+
+
+def test_array_growth_preserves_original_and_length(lexer):
+    before = compile_ir(lexer, """
+        grow(a: int[]) returns original: int[], updated: int[], size: int {
+            updated = a;
+            original = updated;
+            updated[length(updated)] = 6;
+            updated[4] = 9;
+            size = length(updated);
+        }
+    """)
+    argument = [3, 5]
+    for ir in (before, optimize(before)):
+        assert execute(ir, "grow", argument) == ((3, 5), (3, 5, 6, 0, 9), 5)
+        assert argument == [3, 5]
+
+
 def test_runtime_integer_semantics(lexer):
     before = compile_ir(lexer, """
         calc() returns a: int, b: int, c: int {
@@ -90,7 +122,8 @@ def test_runtime_integer_semantics(lexer):
         ("dead = 1 / n;", ZeroDivisionError),
         ("dead = 1 / 0;", ZeroDivisionError),
         ("dead = a[-1];", IndexError),
-        ("copy = a; copy[n] = 99;", IndexError),
+        ("dead = a[n];", IndexError),
+        ("copy = a; copy[n - 1] = 99;", IndexError),
         ("dead = divide(n);", ZeroDivisionError),
     ],
 )
