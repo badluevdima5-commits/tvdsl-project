@@ -1,0 +1,64 @@
+absValue(x: int)
+requires x >= -2147483647
+returns r: int
+ensures r >= 0 and (x < 0 -> r == -x) and (x >= 0 -> r == x)
+{
+    if (x < 0) r = -x;
+    else r = x;
+}
+
+clamp(x: int, lo: int, hi: int)
+requires lo <= hi
+returns r: int
+ensures lo <= r and r <= hi
+    and (x < lo -> r == lo)
+    and (lo <= x and x <= hi -> r == x)
+    and (x > hi -> r == hi)
+{
+    if (x < lo) r = lo;
+    else if (x > hi) r = hi;
+    else r = x;
+}
+
+sumTo(n: int)
+requires 0 <= n and n <= 65535
+returns s: int
+ensures s == n * (n + 1) / 2
+uses i: int
+{
+    i = 0;
+    s = 0;
+    while (i < n)
+    invariant 0 <= i and i <= n and n <= 65535
+        and s == i * (i + 1) / 2
+    {
+        i = i + 1;
+        s = s + i;
+    }
+}
+
+divides(d: int, n: int) => exists(k: int | n == d * k)
+
+sameDivisors(a: int, b: int, x: int, y: int) =>
+    forall(d: int | d > 0 ->
+        ((divides(d, a) and divides(d, b) -> divides(d, x) and divides(d, y))
+        and (divides(d, x) and divides(d, y) -> divides(d, a) and divides(d, b))))
+
+gcd(x: int, y: int)
+requires x >= 0 and y >= 0 and (x > 0 or y > 0)
+returns r: int
+ensures r > 0 and sameDivisors(r, 0, x, y)
+uses a: int, b: int, t: int
+{
+    a = x;
+    b = y;
+    while (b != 0)
+    invariant a >= 0 and b >= 0 and (a > 0 or b > 0)
+        and sameDivisors(a, b, x, y)
+    {
+        t = a - (a / b) * b;
+        a = b;
+        b = t;
+    }
+    r = a;
+}
