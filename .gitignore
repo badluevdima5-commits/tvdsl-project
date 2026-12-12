@@ -13,6 +13,7 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+/verification/hw5/.tools/
 
 # Local environment and editor files
 .env

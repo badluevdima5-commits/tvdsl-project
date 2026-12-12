@@ -61,6 +61,7 @@ def execute(module: ModuleIR, name: str, *args, max_blocks: int = 100_000) -> tu
                     outputs = call(instruction.callee, values)
                 elif op == "mov":
                     outputs = values
+                    
                 elif op == "length":
                     outputs = (len(values[0]),)
                 elif op == "get":
