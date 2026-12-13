@@ -1,0 +1,20 @@
+// Return a new array and the length of the original.
+grow(a: int[]) returns updated: int[], oldLength: int {
+    updated = a;
+    oldLength = length(a);
+    updated[oldLength + 2] = 17;
+}
+
+// A result and an inferred local array start out empty.
+growEmpty() returns r: int[] uses local {
+    local[0] = 42;
+    r[0] = local[0];
+    r[3] = 17;
+}
+
+// Exercise a mixed tuple call and an integer tuple return.
+summarize(a: int[]) returns oldLength: int, newLength: int, last: int uses updated {
+    updated, oldLength = grow(a);
+    newLength = length(updated);
+    last = updated[newLength - 1];
+}
